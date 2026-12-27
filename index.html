@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>My Digital Computer</title>
+<meta name="description" content="A virtual computer that runs in your browser.">
+<meta name="theme-color" content="#0b1a2b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="My Computer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="screen">
+  <div id="wall"></div>
+  <div id="desk">
+    <div id="deskicons" aria-label="Desktop"></div>
+    <div id="windows"></div>
+  </div>
+  <nav id="taskbar" aria-label="Taskbar"></nav>
+  <div id="layer"></div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="cover"><div class="boot"><div id="bootmark"></div><p>Starting your computer…</p></div></div>
+</div>
+<!-- Order matters: foundation first, then apps, then the desktop that starts everything. -->
+<script src="core.js"></script>
+<script src="storage.js"></script>
+<script src="zip.js"></script>
+<script src="windows.js"></script>
+<script src="runner.js"></script>
+<script src="app-files.js"></script>
+<script src="app-notepad.js"></script>
+<script src="app-media.js"></script>
+<script src="app-tools.js"></script>
+<script src="app-browser.js"></script>
+<script src="app-code.js"></script>
+<script src="app-terminal.js"></script>
+<script src="app-ai.js"></script>
+<script src="app-settings.js"></script>
+<script src="desktop.js"></script>
+</body>
+</html>

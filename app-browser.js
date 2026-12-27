@@ -1,0 +1,56 @@
+'use strict';
+/* app-browser.js — Internet Browser: search, bookmarks and history.
+   Many big sites refuse to be shown inside another page. That is their rule,
+   so for those we open a real Safari tab instead. */
+const Web = {
+  engines: { wikipedia: 'Wikipedia (results open here)', duck: 'DuckDuckGo', google: 'Google', bing: 'Bing' },
+  searchUrl: (e, q) => ({ duck: 'https://duckduckgo.com/?q=', google: 'https://www.google.com/search?q=', bing: 'https://www.bing.com/search?q=' }[e]) + encodeURIComponent(q),
+  outside: /(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com|youtube\.com|github\.com|facebook\.com|instagram\.com|tiktok\.com|x\.com|twitter\.com|reddit\.com|amazon\.[a-z.]+|netflix\.com|apple\.com|icloud\.com|microsoft\.com|linkedin\.com|paypal\.com|discord\.com|chatgpt\.com|claude\.ai|openai\.com|roblox\.com|etsy\.com|shopify\.com|cloudflare\.com|spotify\.com|developer\.mozilla\.org|groq\.com)$/i,
+  marks: () => KV.get('marks', [{ t: 'Wikipedia', u: 'https://en.m.wikipedia.org/' }, { t: 'OpenStreetMap', u: 'https://www.openstreetmap.org/export/embed.html?bbox=-74.05%2C40.55%2C-73.70%2C40.90&layer=mapnik' }, { t: 'YouTube', u: 'https://www.youtube.com/' }, { t: 'GitHub', u: 'https://github.com/' }, { t: 'Learn web code', u: 'https://developer.mozilla.org/en-US/docs/Learn_web_development' }]),
+  toUrl(s) { s = s.trim(); if (/^https?:\/\//i.test(s)) { try { return new URL(s).href; } catch { return null; } } if (/^(javascript|data|file|blob|about):/i.test(s)) return null; if (/^[^\s/]+\.[a-z]{2,}(:\d+)?([/?#].*)?$/i.test(s)) { try { return new URL('https://' + s).href; } catch { return null; } } return null; },
+  log(u, t) { KV.set('hist', [{ u, t, at: Date.now() }, ...KV.get('hist', []).filter(x => x.u !== u)].slice(0, 200)); }
+};
+OS.app({
+  id: 'browser', name: 'Internet Browser', desc: 'Search and open websites', w: 900, h: 640, max: true,
+  run(win, args) {
+    const stack = []; let pos = -1; const view = h('div', { class: 'wbody', style: 'overflow:auto' }), addr = h('input', { class: 'addr', placeholder: 'Search or type a website', 'aria-label': 'Address', inputmode: 'url', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go' });
+    const T = (g, l, f) => h('button', { class: 'tool', title: l, 'aria-label': l, onclick: f }, glyph(g)), cur = () => stack[pos] || { k: 'home' };
+    const push = p => { stack.length = pos + 1; stack.push(p); pos++; show(); };
+    const go = s => { s = s.trim(); if (!s) return; const u = Web.toUrl(s); if (u) push({ k: 'web', u }); else if (/^[a-z]+:/i.test(s) && !/\s/.test(s)) OS.toast('Only http and https addresses work here.'); else push({ k: 'find', q: s, e: KV.get('engine', 'wikipedia') }); };
+    const color = s => `hsl(${[...s].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7) % 360} 55% 42%)`;
+    const outsideCard = (u, why) => h('div', { class: 'empty' }, h('p', { class: 'big', style: 'color:var(--ink)' }, new URL(u).hostname.replace(/^www\./, '')), h('p', { style: 'margin-top:8px' }, why), h('button', { class: 'btn pri', style: 'color:#fff', onclick: () => OS.openWeb(u) }, glyph('ext'), 'Open in a real browser tab'));
+    const show = async () => {
+      const p = cur(); back.disabled = pos < 0; fwd.disabled = pos >= stack.length - 1; view.replaceChildren(); star.classList.toggle('on', p.k === 'web' && Web.marks().some(m => m.u === p.u)); star.disabled = p.k !== 'web'; addr.value = p.k === 'web' ? p.u : p.k === 'find' ? p.q : ''; win.setTitle((p.k === 'web' ? new URL(p.u).hostname : p.k === 'find' ? p.q : p.k === 'hist' ? 'History' : 'New tab') + ' — Internet Browser');
+      if (p.k === 'home') {
+        const box = h('input', { class: 'addr', style: 'min-height:46px', placeholder: 'What are you looking for?', 'aria-label': 'Search', enterkeyhint: 'search', onkeydown: e => { if (e.key === 'Enter') go(box.value); } });
+        const eng = h('select', { class: 'field', style: 'width:auto', 'aria-label': 'Search with', onchange: () => KV.set('engine', eng.value) }, Object.entries(Web.engines).map(([v, t]) => h('option', { value: v, selected: v === KV.get('engine', 'wikipedia') }, t)));
+        view.append(h('div', { class: 'home' }, h('h2', {}, 'Search the web'), h('div', { class: 'row', style: 'flex-wrap:nowrap' }, box, h('button', { class: 'btn pri', 'aria-label': 'Search', onclick: () => go(box.value) }, glyph('search'))), h('div', { class: 'row' }, h('span', { class: 'dim' }, 'Search with'), eng),
+          h('div', { class: 'row' }, h('b', { class: 'grow' }, 'Bookmarks'), h('button', { class: 'tool', onclick: addMark }, glyph('plus'), 'Add')), h('div', { class: 'marks' }, Web.marks().map(m => { const b = h('button', { onclick: () => push({ k: 'web', u: m.u }) }, h('i', { style: 'background:' + color(m.t) }, m.t[0].toUpperCase()), m.t); b.addEventListener('contextmenu', e => { e.stopPropagation(); OS.menu(e.clientX, e.clientY, [{ label: 'Open in Safari tab', icon: 'ext', run: () => OS.openWeb(m.u) }, { label: 'Remove bookmark', icon: 'trash', danger: true, run: async () => { await KV.set('marks', Web.marks().filter(x => x.u !== m.u)); show(); } }]); }); return b; })),
+          h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => push({ k: 'hist' }) }, 'See history'))));
+      }
+      if (p.k === 'hist') { const l = KV.get('hist', []); view.append(h('div', { class: 'home' }, h('div', { class: 'row' }, h('b', { class: 'grow big' }, 'History'), h('button', { class: 'btn', disabled: !l.length, onclick: async () => { await KV.set('hist', []); show(); } }, 'Clear all')), h('p', { class: 'dim small' }, 'Pages you opened from this browser. Links you tap inside a website are not visible to us.'), l.length ? h('div', {}, l.map(x => h('button', { class: 'li', onclick: () => push(x.q ? { k: 'find', q: x.q, e: x.e } : { k: 'web', u: x.u }) }, glyph(x.q ? 'search' : 'globe'), h('div', {}, h('b', {}, x.t), h('small', {}, fmtDate(x.at) + ', ' + fmtTime(x.at)))))) : h('p', { class: 'dim' }, 'Nothing yet.'))); }
+      if (p.k === 'find') {
+        const key = 'find:' + p.e + p.q; KV.set('hist', [{ u: key, q: p.q, e: p.e, t: 'Search: ' + p.q, at: Date.now() }, ...KV.get('hist', []).filter(x => x.u !== key)].slice(0, 200));
+        if (p.e !== 'wikipedia') { view.append(outsideCard(Web.searchUrl(p.e, p.q), `${Web.engines[p.e]} does not allow its results to be shown inside other apps, so they open in a real browser tab.`)); return; }
+        const out = h('div', { class: 'home' }, h('p', { class: 'dim' }, 'Searching Wikipedia…')); view.append(out);
+        try { const r = await (await fetch('https://en.wikipedia.org/w/api.php?origin=*&format=json&action=query&list=search&srlimit=12&srsearch=' + encodeURIComponent(p.q))).json(); if (cur() !== p) return; const l = r.query.search;
+          out.replaceChildren(h('b', { class: 'big' }, p.q), ...(l.length ? l.map(x => h('button', { class: 'li', onclick: () => push({ k: 'web', u: 'https://en.m.wikipedia.org/wiki/' + encodeURIComponent(x.title.replace(/ /g, '_')) }) }, glyph('globe'), h('div', {}, h('b', { style: 'color:var(--link)' }, x.title), h('small', { style: 'white-space:normal' }, new DOMParser().parseFromString(x.snippet, 'text/html').body.textContent + '…')))) : [h('p', { class: 'dim' }, 'Wikipedia has nothing for that.')]), h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => OS.openWeb(Web.searchUrl('google', p.q)) }, glyph('ext'), 'Search Google instead')));
+        } catch { if (cur() === p) out.replaceChildren(h('p', {}, navigator.onLine ? 'Wikipedia could not be reached just now.' : 'You are offline. Connect to the internet to search.'), h('button', { class: 'btn', onclick: show }, 'Try again')); }
+      }
+      if (p.k === 'web') {
+        const u = new URL(p.u), host = u.hostname.replace(/^www\./, ''); Web.log(p.u, host + (u.pathname.length > 1 ? decodeURIComponent(u.pathname).slice(0, 60) : ''));
+        const yt = (/youtu\.be$/.test(host) && u.pathname.slice(1)) || (/youtube\.com$/.test(host) && u.searchParams.get('v'));
+        if (!navigator.onLine) return view.append(h('div', { class: 'empty' }, 'You are offline. Websites need the internet.', h('br'), h('button', { class: 'btn', onclick: show }, 'Try again')));
+        if (u.protocol === 'http:') return view.append(outsideCard(p.u, 'This address is not secure (http), so it cannot be shown in here.'));
+        if (!yt && Web.outside.test(host) && !u.pathname.includes('/embed')) return view.append(outsideCard(p.u, 'This site does not allow itself to be shown inside other apps. It works in a real browser tab.'));
+        const src = yt && /^[\w-]{6,20}$/.test(yt) ? 'https://www.youtube-nocookie.com/embed/' + yt : p.u; const same = new URL(src).origin === location.origin;
+        view.append(h('iframe', { class: 'webframe', src, title: host, referrerpolicy: 'strict-origin-when-cross-origin', allow: 'fullscreen; picture-in-picture', sandbox: 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox' + (same ? '' : ' allow-same-origin') }), h('div', { class: 'webtip' }, h('span', { class: 'dim' }, 'Blank or blocked? The site refuses to open in here.'), h('button', { class: 'btn', onclick: () => OS.openWeb(p.u) }, glyph('ext', 16), 'Open in tab')));
+      }
+    };
+    const addMark = async () => { const p = cur(), s = await OS.prompt('Add bookmark', { value: p.k === 'web' ? p.u : 'https://', inputmode: 'url' }, 'Next'); if (!s) return; const u = Web.toUrl(s); if (!u) return OS.toast('That is not a website address.', { kind: 'bad' }); const t = await OS.prompt('Name this bookmark', { value: new URL(u).hostname.replace(/^www\./, ''), caps: 'words' }, 'Save'); if (!t) return; await KV.set('marks', [...Web.marks().filter(m => m.u !== u), { t: t.trim() || 'Site', u }]); OS.toast('Bookmark saved'); if (p.k === 'home') show(); };
+    const back = T('back', 'Back', () => { if (pos >= 0) { pos--; show(); } }), fwd = T('fwd', 'Forward', () => { if (pos < stack.length - 1) { pos++; show(); } }), star = T('star', 'Bookmark this page', async () => { const p = cur(); if (Web.marks().some(m => m.u === p.u)) { await KV.set('marks', Web.marks().filter(m => m.u !== p.u)); OS.toast('Bookmark removed'); } else { await KV.set('marks', [...Web.marks(), { t: new URL(p.u).hostname.replace(/^(www|en|m)\./, ''), u: p.u }]); OS.toast('Bookmark saved'); } star.classList.toggle('on', Web.marks().some(m => m.u === p.u)); });
+    addr.addEventListener('focus', () => setTimeout(() => addr.select(), 0)); addr.addEventListener('keydown', e => { if (e.key === 'Enter') { addr.blur(); go(addr.value); } });
+    win.body.classList.add('flush'); win.body.append(h('div', { class: 'bar' }, back, fwd, T('home', 'Home', () => push({ k: 'home' })), addr, star, T('more', 'More', e => OS.menuAt(e.currentTarget, [{ label: 'Reload', icon: 'refresh', run: show }, { label: 'History', icon: 'list', run: () => push({ k: 'hist' }) }, { label: 'Add bookmark…', icon: 'star', run: addMark }, { label: 'Open in Safari tab', icon: 'ext', disabled: cur().k !== 'web', run: () => OS.openWeb(cur().u) }, { label: 'Copy address', icon: 'copy', disabled: cur().k !== 'web', run: () => OS.copyText(cur().u) }]))), view);
+    show(); if (args.url) go(args.url);
+  }
+});
